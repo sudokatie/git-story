@@ -1,0 +1,39 @@
+[package]
+name = "git-story"
+version = "0.1.0"
+edition = "2021"
+description = "Turn your repo's history into a story worth reading"
+license = "MIT"
+repository = "https://github.com/sudokatie/git-story"
+keywords = ["git", "visualization", "history", "cli"]
+categories = ["command-line-utilities", "development-tools"]
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+git2 = "0.18"
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tera = "1"
+toml = "0.8"
+thiserror = "1"
+anyhow = "1"
+indicatif = "0.17"
+console = "0.15"
+lazy_static = "1"
+regex = "1"
+
+[dev-dependencies]
+tempfile = "3"
+assert_cmd = "2"
+predicates = "3"
+insta = "1"
+
+[[bin]]
+name = "git-story"
+path = "src/main.rs"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
