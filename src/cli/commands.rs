@@ -8,12 +8,22 @@ use crate::analysis::Story;
 use crate::render;
 use crate::progress::ProgressReporter;
 
-pub fn run(command: Command, _config: Option<Config>, quiet: bool) -> Result<()> {
-    let reporter = ProgressReporter::new(quiet);
+pub fn run(command: Command, _config: Option<Config>, quiet: bool, verbose: bool) -> Result<()> {
+    let reporter = ProgressReporter::new(quiet, verbose);
     
     match command {
-        Command::Analyze { path, output, format, branch, path_filter, author, since, until } => {
-            run_analyze(&path, output.as_deref(), format, branch.as_deref(), &path_filter, &author, since.as_deref(), until.as_deref(), &reporter)
+        Command::Analyze { path, output, format, branch, path_filter, author, since, until, title } => {
+            run_analyze(&AnalyzeArgs {
+                path: &path,
+                output: output.as_deref(),
+                format,
+                branch: branch.as_deref(),
+                path_filter: &path_filter,
+                author: &author,
+                since: since.as_deref(),
+                until: until.as_deref(),
+                title: title.as_deref(),
+            }, &reporter)
         }
         Command::Summary { path, branch } => {
             run_summary(&path, branch.as_deref(), &reporter)
@@ -30,49 +40,74 @@ pub fn run(command: Command, _config: Option<Config>, quiet: bool) -> Result<()>
     }
 }
 
-fn run_analyze(
-    path: &Path,
-    output: Option<&Path>,
+struct AnalyzeArgs<'a> {
+    path: &'a Path,
+    output: Option<&'a Path>,
     format: OutputFormat,
-    branch: Option<&str>,
-    _path_filter: &[String],
-    _author: &[String],
-    _since: Option<&str>,
-    _until: Option<&str>,
-    reporter: &ProgressReporter,
-) -> Result<()> {
+    branch: Option<&'a str>,
+    path_filter: &'a [String],
+    author: &'a [String],
+    since: Option<&'a str>,
+    until: Option<&'a str>,
+    title: Option<&'a str>,
+}
+
+fn run_analyze(args: &AnalyzeArgs, reporter: &ProgressReporter) -> Result<()> {
     reporter.start("Opening repository...");
-    let repo = Repository::open(path)?;
+    let repo = Repository::open(args.path)?;
     
     reporter.update("Walking commits...");
-    let walker = crate::git::CommitWalker::new(&repo, branch)?;
+    let mut walker = crate::git::CommitWalker::new(&repo, args.branch)?;
+    
+    // Apply filters
+    if !args.path_filter.is_empty() {
+        reporter.detail(&format!("Filtering by paths: {:?}", args.path_filter));
+        walker = walker.with_path_filter(args.path_filter);
+    }
+    if !args.author.is_empty() {
+        reporter.detail(&format!("Filtering by authors: {:?}", args.author));
+        walker = walker.with_author_filter(args.author);
+    }
+    if let Some(since) = args.since {
+        reporter.detail(&format!("Filtering since: {}", since));
+        walker = walker.with_since(since)?;
+    }
+    if let Some(until) = args.until {
+        reporter.detail(&format!("Filtering until: {}", until));
+        walker = walker.with_until(until)?;
+    }
+    
     let commits: Vec<_> = walker.filter_map(|r| r.ok()).collect();
     
     if commits.is_empty() {
-        return Err(crate::error::Error::NoCommits { reason: None });
+        return Err(crate::error::Error::NoCommits { reason: Some("after applying filters".into()) });
     }
     
     reporter.update(&format!("Analyzing {} commits...", commits.len()));
-    let story = Story::analyze(repo.name(), commits);
+    let title = args.title.unwrap_or_else(|| repo.name());
+    let story = Story::analyze(title, commits);
     
     reporter.update("Rendering output...");
-    let output_format = match format {
+    let output_format = match args.format {
         OutputFormat::Html => render::OutputFormat::Html,
         OutputFormat::Json => render::OutputFormat::Json,
         OutputFormat::Markdown => render::OutputFormat::Markdown,
         OutputFormat::Svg => render::OutputFormat::Svg,
-        OutputFormat::Text => render::OutputFormat::Markdown, // fallback
+        OutputFormat::Text => render::OutputFormat::Markdown,
     };
     
     let rendered = render::render(&story, output_format)?;
     
-    let output_path = output.map(|p| p.to_path_buf()).unwrap_or_else(|| {
-        let mut p = std::path::PathBuf::from(repo.name());
-        p.set_extension(format.extension());
+    let output_path = args.output.map(|p| p.to_path_buf()).unwrap_or_else(|| {
+        let mut p = std::path::PathBuf::from("story");
+        p.set_extension(args.format.extension());
         p
     });
     
-    fs::write(&output_path, rendered)?;
+    fs::write(&output_path, &rendered).map_err(|e| crate::error::Error::OutputFailed {
+        path: output_path.clone(),
+        source: e,
+    })?;
     reporter.finish(&format!("Wrote {}", output_path.display()));
     
     Ok(())
@@ -147,7 +182,8 @@ fn run_chapters(path: &Path, format: OutputFormat, reporter: &ProgressReporter) 
             for (i, c) in story.chapters.iter().enumerate() {
                 println!("Chapter {}: {:?}", i + 1, c.chapter_type);
                 println!("  {} to {}", c.start_date, c.end_date);
-                println!("  {} commits", c.commits);
+                println!("  {} commits by {} authors", c.commits, c.authors.len());
+                println!("  +{} / -{}", c.insertions, c.deletions);
                 println!("  {}", c.description);
                 println!();
             }
@@ -213,7 +249,6 @@ mod tests {
         std::fs::write(&config_path, "existing").unwrap();
         run_init(&config_path, false).unwrap();
         
-        // Should not overwrite
         assert_eq!(std::fs::read_to_string(&config_path).unwrap(), "existing");
     }
 
@@ -225,14 +260,13 @@ mod tests {
         std::fs::write(&config_path, "existing").unwrap();
         run_init(&config_path, true).unwrap();
         
-        // Should overwrite
         assert!(std::fs::read_to_string(&config_path).unwrap().contains("[output]"));
     }
 
     #[test]
     fn summary_works() {
         let dir = create_test_repo();
-        let reporter = ProgressReporter::new(true);
+        let reporter = ProgressReporter::new(true, false);
         
         run_summary(dir.path(), None, &reporter).unwrap();
     }
@@ -240,7 +274,7 @@ mod tests {
     #[test]
     fn contributors_works() {
         let dir = create_test_repo();
-        let reporter = ProgressReporter::new(true);
+        let reporter = ProgressReporter::new(true, false);
         
         run_contributors(dir.path(), 10, OutputFormat::Text, &reporter).unwrap();
     }
@@ -248,7 +282,7 @@ mod tests {
     #[test]
     fn chapters_works() {
         let dir = create_test_repo();
-        let reporter = ProgressReporter::new(true);
+        let reporter = ProgressReporter::new(true, false);
         
         run_chapters(dir.path(), OutputFormat::Text, &reporter).unwrap();
     }
@@ -256,21 +290,43 @@ mod tests {
     #[test]
     fn analyze_creates_output() {
         let dir = create_test_repo();
-        let reporter = ProgressReporter::new(true);
+        let reporter = ProgressReporter::new(true, false);
         let output = dir.path().join("output.json");
         
-        run_analyze(
-            dir.path(),
-            Some(&output),
-            OutputFormat::Json,
-            None,
-            &[],
-            &[],
-            None,
-            None,
-            &reporter,
-        ).unwrap();
+        run_analyze(&AnalyzeArgs {
+            path: dir.path(),
+            output: Some(&output),
+            format: OutputFormat::Json,
+            branch: None,
+            path_filter: &[],
+            author: &[],
+            since: None,
+            until: None,
+            title: None,
+        }, &reporter).unwrap();
         
         assert!(output.exists());
+    }
+
+    #[test]
+    fn analyze_with_custom_title() {
+        let dir = create_test_repo();
+        let reporter = ProgressReporter::new(true, false);
+        let output = dir.path().join("output.json");
+        
+        run_analyze(&AnalyzeArgs {
+            path: dir.path(),
+            output: Some(&output),
+            format: OutputFormat::Json,
+            branch: None,
+            path_filter: &[],
+            author: &[],
+            since: None,
+            until: None,
+            title: Some("Custom Title"),
+        }, &reporter).unwrap();
+        
+        let content = std::fs::read_to_string(&output).unwrap();
+        assert!(content.contains("Custom Title"));
     }
 }

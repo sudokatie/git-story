@@ -10,6 +10,7 @@ pub use releases::Release;
 
 use serde::Serialize;
 use crate::git::Commit;
+use crate::git::refs::Tag;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Story {
@@ -26,6 +27,10 @@ pub struct Story {
 
 impl Story {
     pub fn analyze(name: &str, commits: Vec<Commit>) -> Self {
+        Self::analyze_with_tags(name, commits, Vec::new())
+    }
+
+    pub fn analyze_with_tags(name: &str, commits: Vec<Commit>, tags: Vec<Tag>) -> Self {
         if commits.is_empty() {
             return Self::empty(name);
         }
@@ -35,8 +40,8 @@ impl Story {
 
         let timeline = temporal::bucket_commits(&commits, None);
         let contributors = contributors::analyze(&commits);
-        let chapters = chapters::detect(&commits, &timeline);
-        let releases = releases::analyze(&commits, &[]);
+        let chapters = chapters::detect(&commits, &timeline, &tags);
+        let releases = releases::analyze(&commits, &tags);
 
         Self {
             name: name.to_string(),

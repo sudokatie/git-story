@@ -17,6 +17,10 @@ pub struct Args {
     /// Suppress progress output
     #[arg(short, long, global = true)]
     pub quiet: bool,
+
+    /// Show detailed progress
+    #[arg(short, long, global = true)]
+    pub verbose: bool,
 }
 
 #[derive(Subcommand, Debug)]
@@ -39,12 +43,12 @@ pub enum Command {
         #[arg(short, long)]
         branch: Option<String>,
 
-        /// Filter by path prefix
-        #[arg(long)]
+        /// Filter by path prefix (can be repeated)
+        #[arg(short = 'p', long = "path")]
         path_filter: Vec<String>,
 
-        /// Filter by author name or email
-        #[arg(long)]
+        /// Filter by author name or email (can be repeated)
+        #[arg(short = 'a', long)]
         author: Vec<String>,
 
         /// Only include commits after this date (YYYY-MM-DD)
@@ -54,6 +58,10 @@ pub enum Command {
         /// Only include commits before this date (YYYY-MM-DD)
         #[arg(long)]
         until: Option<String>,
+
+        /// Custom title for output (defaults to repo name)
+        #[arg(short = 't', long)]
+        title: Option<String>,
     },
 
     /// Print a summary of the repository
@@ -226,5 +234,72 @@ mod tests {
         assert_eq!(OutputFormat::Markdown.extension(), "md");
         assert_eq!(OutputFormat::Svg.extension(), "svg");
         assert_eq!(OutputFormat::Text.extension(), "txt");
+    }
+
+    #[test]
+    fn global_verbose_flag() {
+        let args = Args::parse_from(["git-story", "-v", "analyze"]);
+        assert!(args.verbose);
+    }
+
+    #[test]
+    fn analyze_with_title() {
+        let args = Args::parse_from(["git-story", "analyze", "-t", "My Project"]);
+        if let Command::Analyze { title, .. } = args.command {
+            assert_eq!(title, Some("My Project".to_string()));
+        } else {
+            panic!("Expected Analyze command");
+        }
+    }
+
+    #[test]
+    fn analyze_with_author_short() {
+        let args = Args::parse_from(["git-story", "analyze", "-a", "alice"]);
+        if let Command::Analyze { author, .. } = args.command {
+            assert_eq!(author, vec!["alice".to_string()]);
+        } else {
+            panic!("Expected Analyze command");
+        }
+    }
+
+    #[test]
+    fn analyze_with_path_short() {
+        let args = Args::parse_from(["git-story", "analyze", "-p", "src/"]);
+        if let Command::Analyze { path_filter, .. } = args.command {
+            assert_eq!(path_filter, vec!["src/".to_string()]);
+        } else {
+            panic!("Expected Analyze command");
+        }
+    }
+
+    #[test]
+    fn analyze_with_branch_short() {
+        let args = Args::parse_from(["git-story", "analyze", "-b", "main"]);
+        if let Command::Analyze { branch, .. } = args.command {
+            assert_eq!(branch, Some("main".to_string()));
+        } else {
+            panic!("Expected Analyze command");
+        }
+    }
+
+    #[test]
+    fn analyze_multiple_authors() {
+        let args = Args::parse_from(["git-story", "analyze", "-a", "alice", "-a", "bob"]);
+        if let Command::Analyze { author, .. } = args.command {
+            assert_eq!(author, vec!["alice".to_string(), "bob".to_string()]);
+        } else {
+            panic!("Expected Analyze command");
+        }
+    }
+
+    #[test]
+    fn analyze_with_date_filters() {
+        let args = Args::parse_from(["git-story", "analyze", "--since", "2024-01-01", "--until", "2024-12-31"]);
+        if let Command::Analyze { since, until, .. } = args.command {
+            assert_eq!(since, Some("2024-01-01".to_string()));
+            assert_eq!(until, Some("2024-12-31".to_string()));
+        } else {
+            panic!("Expected Analyze command");
+        }
     }
 }

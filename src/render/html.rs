@@ -1,7 +1,8 @@
+use chrono::Utc;
 use tera::{Context, Tera};
 use crate::analysis::Story;
 use crate::error::Result;
-use super::templates::HTML_TEMPLATE;
+use super::templates::{HTML_TEMPLATE, D3_MIN};
 
 pub fn render(story: &Story) -> Result<String> {
     let mut tera = Tera::default();
@@ -18,9 +19,19 @@ pub fn render(story: &Story) -> Result<String> {
     context.insert("chapters", &story.chapters);
     context.insert("releases", &story.releases);
     
-    // Pre-serialize timeline for D3
+    // Embed D3.js for self-contained output
+    context.insert("d3_script", D3_MIN);
+    
+    // Pre-serialize data for JavaScript
     let timeline_json = serde_json::to_string(&story.timeline)?;
     context.insert("timeline_json", &timeline_json);
+    
+    let releases_json = serde_json::to_string(&story.releases)?;
+    context.insert("releases_json", &releases_json);
+    
+    // Metadata
+    context.insert("version", "0.1.0");
+    context.insert("generated_at", &Utc::now().format("%Y-%m-%d %H:%M UTC").to_string());
     
     let html = tera.render("story.html", &context)?;
     Ok(html)
@@ -44,7 +55,8 @@ mod tests {
         let story = Story::analyze("test", vec![]);
         let html = render(&story).unwrap();
         
-        assert!(html.contains("d3.v7.min.js"));
+        // D3 is now embedded, not loaded from CDN
+        assert!(html.contains("d3"));
     }
 
     #[test]
@@ -52,7 +64,15 @@ mod tests {
         let story = Story::analyze("test", vec![]);
         let html = render(&story).unwrap();
         
-        assert!(html.contains("const timeline ="));
+        assert!(html.contains("const data ="));
+    }
+
+    #[test]
+    fn includes_releases_data() {
+        let story = Story::analyze("test", vec![]);
+        let html = render(&story).unwrap();
+        
+        assert!(html.contains("const releases ="));
     }
 
     #[test]
@@ -64,5 +84,15 @@ mod tests {
         assert!(html.contains("<style>"));
         // JS is inline
         assert!(html.contains("<script>"));
+        // No external script references
+        assert!(!html.contains("src=\"http"));
+    }
+
+    #[test]
+    fn includes_version() {
+        let story = Story::analyze("test", vec![]);
+        let html = render(&story).unwrap();
+        
+        assert!(html.contains("0.1.0"));
     }
 }

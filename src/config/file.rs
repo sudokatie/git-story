@@ -2,7 +2,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     #[serde(default)]
     pub output: OutputConfig,
@@ -10,16 +10,6 @@ pub struct Config {
     pub filters: FilterConfig,
     #[serde(default)]
     pub chapters: ChapterConfig,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            output: OutputConfig::default(),
-            filters: FilterConfig::default(),
-            chapters: ChapterConfig::default(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

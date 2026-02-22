@@ -84,9 +84,7 @@ pub fn bucket_commits(commits: &[Commit], size: Option<BucketSize>) -> Vec<TimeB
     }
     
     // Fill in empty buckets
-    let all_buckets = fill_empty_buckets(first, last, bucket_size, &buckets);
-    
-    all_buckets
+    fill_empty_buckets(first, last, bucket_size, &buckets)
 }
 
 fn bucket_start_date(date: NaiveDate, size: BucketSize) -> NaiveDate {

@@ -1,5 +1,6 @@
 use serde::Serialize;
-use crate::git::{Commit, Tag};
+use crate::git::Commit;
+use crate::git::refs::Tag;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Release {

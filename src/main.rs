@@ -12,9 +12,9 @@ fn main() {
         Config::load(path).ok()
     });
     
-    if let Err(e) = commands::run(args.command, config, args.quiet) {
-        let reporter = ProgressReporter::new(false);
+    if let Err(e) = commands::run(args.command, config, args.quiet, args.verbose) {
+        let reporter = ProgressReporter::new(false, false);
         reporter.error(&e.to_string());
-        std::process::exit(1);
+        std::process::exit(e.exit_code());
     }
 }

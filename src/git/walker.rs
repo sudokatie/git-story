@@ -1,6 +1,57 @@
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use crate::error::{Error, Result};
 use crate::git::{Repository, Commit, DiffStats};
+
+fn parse_date(input: &str) -> Result<DateTime<FixedOffset>> {
+    // Try YYYY-MM-DD format first
+    if let Ok(date) = NaiveDate::parse_from_str(input, "%Y-%m-%d") {
+        let dt = date.and_hms_opt(0, 0, 0).unwrap();
+        return Ok(DateTime::from_naive_utc_and_offset(dt, FixedOffset::east_opt(0).unwrap()));
+    }
+    
+    // Try relative dates
+    let now = Utc::now();
+    let result = match input.to_lowercase().as_str() {
+        "today" => now.date_naive().and_hms_opt(0, 0, 0).unwrap(),
+        "yesterday" => (now - chrono::Duration::days(1)).date_naive().and_hms_opt(0, 0, 0).unwrap(),
+        _ if input.contains("day") => {
+            if let Some(n) = extract_number(input) {
+                (now - chrono::Duration::days(n)).date_naive().and_hms_opt(0, 0, 0).unwrap()
+            } else {
+                return Err(Error::InvalidDate { input: input.to_string() });
+            }
+        }
+        _ if input.contains("week") => {
+            if let Some(n) = extract_number(input) {
+                (now - chrono::Duration::weeks(n)).date_naive().and_hms_opt(0, 0, 0).unwrap()
+            } else {
+                return Err(Error::InvalidDate { input: input.to_string() });
+            }
+        }
+        _ if input.contains("month") => {
+            if let Some(n) = extract_number(input) {
+                (now - chrono::Duration::days(n * 30)).date_naive().and_hms_opt(0, 0, 0).unwrap()
+            } else {
+                return Err(Error::InvalidDate { input: input.to_string() });
+            }
+        }
+        _ if input.contains("year") => {
+            if let Some(n) = extract_number(input) {
+                (now - chrono::Duration::days(n * 365)).date_naive().and_hms_opt(0, 0, 0).unwrap()
+            } else {
+                return Err(Error::InvalidDate { input: input.to_string() });
+            }
+        }
+        _ => return Err(Error::InvalidDate { input: input.to_string() }),
+    };
+    
+    Ok(DateTime::from_naive_utc_and_offset(result, FixedOffset::east_opt(0).unwrap()))
+}
+
+fn extract_number(s: &str) -> Option<i64> {
+    s.split_whitespace()
+        .find_map(|word| word.parse::<i64>().ok())
+}
 
 pub struct CommitWalker<'repo> {
     repo: &'repo git2::Repository,
@@ -50,14 +101,14 @@ impl<'repo> CommitWalker<'repo> {
         self
     }
 
-    pub fn with_since(mut self, since: DateTime<FixedOffset>) -> Self {
-        self.since = Some(since);
-        self
+    pub fn with_since(mut self, since: &str) -> Result<Self> {
+        self.since = Some(parse_date(since)?);
+        Ok(self)
     }
 
-    pub fn with_until(mut self, until: DateTime<FixedOffset>) -> Self {
-        self.until = Some(until);
-        self
+    pub fn with_until(mut self, until: &str) -> Result<Self> {
+        self.until = Some(parse_date(until)?);
+        Ok(self)
     }
 
     fn matches_path(&self, commit: &git2::Commit) -> bool {
@@ -224,5 +275,53 @@ mod tests {
             .with_author_filter(&["Nobody".to_string()]);
         let commits: Vec<_> = walker.filter_map(|r| r.ok()).collect();
         assert_eq!(commits.len(), 0);
+    }
+
+    #[test]
+    fn parse_date_iso() {
+        let date = parse_date("2024-01-15").unwrap();
+        assert_eq!(date.date_naive().to_string(), "2024-01-15");
+    }
+
+    #[test]
+    fn parse_date_relative_days() {
+        let result = parse_date("7 days ago");
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn parse_date_relative_weeks() {
+        let result = parse_date("2 weeks ago");
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn parse_date_relative_months() {
+        let result = parse_date("3 months ago");
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn parse_date_relative_years() {
+        let result = parse_date("1 year ago");
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn parse_date_invalid() {
+        let result = parse_date("not-a-date");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn parse_date_today() {
+        let result = parse_date("today");
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn parse_date_yesterday() {
+        let result = parse_date("yesterday");
+        assert!(result.is_ok());
     }
 }
