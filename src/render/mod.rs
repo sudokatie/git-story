@@ -14,11 +14,18 @@ pub enum OutputFormat {
     Svg,
 }
 
-pub fn render(story: &Story, format: OutputFormat) -> Result<String> {
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
+}
+
+pub fn render(story: &Story, format: OutputFormat, theme: Theme) -> Result<String> {
     match format {
         OutputFormat::Json => json::render(story),
         OutputFormat::Markdown => markdown::render(story),
-        OutputFormat::Html => html::render(story),
-        OutputFormat::Svg => svg::render(story),
+        OutputFormat::Html => html::render(story, theme),
+        OutputFormat::Svg => svg::render(story, theme),
     }
 }

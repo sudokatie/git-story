@@ -1,6 +1,6 @@
 use std::path::Path;
 use std::fs;
-use crate::cli::args::{Command, OutputFormat};
+use crate::cli::args::{Command, OutputFormat, Theme};
 use crate::config::Config;
 use crate::error::Result;
 use crate::git::Repository;
@@ -12,7 +12,7 @@ pub fn run(command: Command, _config: Option<Config>, quiet: bool, verbose: bool
     let reporter = ProgressReporter::new(quiet, verbose);
     
     match command {
-        Command::Analyze { path, output, format, branch, path_filter, author, since, until, title } => {
+        Command::Analyze { path, output, format, branch, path_filter, author, since, until, title, theme } => {
             run_analyze(&AnalyzeArgs {
                 path: &path,
                 output: output.as_deref(),
@@ -23,6 +23,7 @@ pub fn run(command: Command, _config: Option<Config>, quiet: bool, verbose: bool
                 since: since.as_deref(),
                 until: until.as_deref(),
                 title: title.as_deref(),
+                theme,
             }, &reporter)
         }
         Command::Summary { path, branch } => {
@@ -48,6 +49,7 @@ struct AnalyzeArgs<'a> {
     path_filter: &'a [String],
     author: &'a [String],
     since: Option<&'a str>,
+    theme: Theme,
     until: Option<&'a str>,
     title: Option<&'a str>,
 }
@@ -96,7 +98,12 @@ fn run_analyze(args: &AnalyzeArgs, reporter: &ProgressReporter) -> Result<()> {
         OutputFormat::Text => render::OutputFormat::Markdown,
     };
     
-    let rendered = render::render(&story, output_format)?;
+    let render_theme = match args.theme {
+        Theme::Dark => render::Theme::Dark,
+        Theme::Light => render::Theme::Light,
+    };
+    
+    let rendered = render::render(&story, output_format, render_theme)?;
     
     let output_path = args.output.map(|p| p.to_path_buf()).unwrap_or_else(|| {
         let mut p = std::path::PathBuf::from("story");
@@ -301,6 +308,7 @@ mod tests {
             path_filter: &[],
             author: &[],
             since: None,
+            theme: Theme::Dark,
             until: None,
             title: None,
         }, &reporter).unwrap();
@@ -322,11 +330,35 @@ mod tests {
             path_filter: &[],
             author: &[],
             since: None,
+            theme: Theme::Dark,
             until: None,
             title: Some("Custom Title"),
         }, &reporter).unwrap();
         
         let content = std::fs::read_to_string(&output).unwrap();
         assert!(content.contains("Custom Title"));
+    }
+
+    #[test]
+    fn analyze_with_light_theme() {
+        let dir = create_test_repo();
+        let reporter = ProgressReporter::new(true, false);
+        let output = dir.path().join("output.html");
+        
+        run_analyze(&AnalyzeArgs {
+            path: dir.path(),
+            output: Some(&output),
+            format: OutputFormat::Html,
+            branch: None,
+            path_filter: &[],
+            author: &[],
+            since: None,
+            theme: Theme::Light,
+            until: None,
+            title: None,
+        }, &reporter).unwrap();
+        
+        let content = std::fs::read_to_string(&output).unwrap();
+        assert!(content.contains("data-theme=\"light\""));
     }
 }

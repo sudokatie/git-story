@@ -3,92 +3,102 @@
 pub const D3_MIN: &str = include_str!("d3.min.js");
 
 pub const HTML_TEMPLATE: &str = r#"<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="{{ theme }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ name }} - Git Story</title>
     <style>
+        :root {
+            --bg-color: {{ bg_color }};
+            --surface-color: {{ surface_color }};
+            --text-color: {{ text_color }};
+            --accent-color: {{ accent_color }};
+            --border-color: {% if theme == "dark" %}#30363d{% else %}#d0d7de{% endif %};
+            --muted-color: {% if theme == "dark" %}#8b949e{% else %}#57606a{% endif %};
+            --success-color: #238636;
+            --release-color: #f0883e;
+        }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: #0d1117;
-            color: #c9d1d9;
+            background: var(--bg-color);
+            color: var(--text-color);
             line-height: 1.6;
         }
         .container { max-width: 1400px; margin: 0 auto; padding: 2rem; }
-        h1 { color: #58a6ff; font-size: 2.5rem; margin-bottom: 0.5rem; }
-        h2 { color: #8b949e; font-size: 1.5rem; margin: 2rem 0 1rem; border-bottom: 1px solid #21262d; padding-bottom: 0.5rem; }
+        h1 { color: var(--accent-color); font-size: 2.5rem; margin-bottom: 0.5rem; }
+        h2 { color: var(--muted-color); font-size: 1.5rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; }
         
         /* Controls */
         .controls { display: flex; gap: 1rem; margin: 1rem 0; flex-wrap: wrap; align-items: center; }
         .controls input, .controls select, .controls button {
-            background: #21262d; border: 1px solid #30363d; color: #c9d1d9;
+            background: var(--surface-color); border: 1px solid var(--border-color); color: var(--text-color);
             padding: 0.5rem 1rem; border-radius: 6px; font-size: 0.875rem;
         }
-        .controls input:focus, .controls select:focus { outline: none; border-color: #58a6ff; }
+        .controls input:focus, .controls select:focus { outline: none; border-color: var(--accent-color); }
         .controls button { cursor: pointer; }
-        .controls button:hover { background: #30363d; }
-        .controls button.active { background: #238636; border-color: #238636; }
+        .controls button:hover { background: var(--border-color); }
+        .controls button.active { background: var(--success-color); border-color: var(--success-color); }
         
         /* Stats */
         .stats { display: flex; gap: 2rem; margin: 1rem 0; flex-wrap: wrap; }
-        .stat { background: #161b22; padding: 1rem 1.5rem; border-radius: 6px; border: 1px solid #30363d; }
-        .stat-value { font-size: 2rem; font-weight: bold; color: #58a6ff; }
-        .stat-label { color: #8b949e; font-size: 0.875rem; }
+        .stat { background: var(--surface-color); padding: 1rem 1.5rem; border-radius: 6px; border: 1px solid var(--border-color); }
+        .stat-value { font-size: 2rem; font-weight: bold; color: var(--accent-color); }
+        .stat-label { color: var(--muted-color); font-size: 0.875rem; }
         
         /* Timeline */
-        #timeline { width: 100%; height: 350px; background: #161b22; border-radius: 6px; margin: 1rem 0; position: relative; overflow: hidden; }
+        #timeline { width: 100%; height: 350px; background: var(--surface-color); border-radius: 6px; margin: 1rem 0; position: relative; overflow: hidden; }
         .bar { cursor: pointer; transition: opacity 0.2s; }
         .bar:hover { opacity: 0.8; }
         .bar.dimmed { opacity: 0.3; }
-        .axis text { fill: #8b949e; font-size: 11px; }
-        .axis path, .axis line { stroke: #30363d; }
-        .release-marker { stroke: #f0883e; stroke-width: 2; stroke-dasharray: 4,2; }
-        .release-label { fill: #f0883e; font-size: 10px; }
-        .brush .selection { fill: #58a6ff; fill-opacity: 0.3; stroke: #58a6ff; }
+        .axis text { fill: var(--muted-color); font-size: 11px; }
+        .axis path, .axis line { stroke: var(--border-color); }
+        .release-marker { stroke: var(--release-color); stroke-width: 2; stroke-dasharray: 4,2; }
+        .release-label { fill: var(--release-color); font-size: 10px; }
+        .brush .selection { fill: var(--accent-color); fill-opacity: 0.3; stroke: var(--accent-color); }
         
         /* Tooltip */
         .tooltip { 
-            position: absolute; background: #1f2428; border: 1px solid #30363d; 
+            position: absolute; background: var(--surface-color); border: 1px solid var(--border-color); 
             padding: 0.75rem; border-radius: 6px; pointer-events: none; 
             font-size: 0.875rem; z-index: 100; max-width: 300px;
             box-shadow: 0 4px 12px rgba(0,0,0,0.4);
         }
-        .tooltip-title { font-weight: bold; color: #58a6ff; margin-bottom: 0.5rem; }
+        .tooltip-title { font-weight: bold; color: var(--accent-color); margin-bottom: 0.5rem; }
         .tooltip-row { display: flex; justify-content: space-between; gap: 1rem; }
-        .tooltip-label { color: #8b949e; }
+        .tooltip-label { color: var(--muted-color); }
         
         /* Panels */
         .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-top: 2rem; }
         @media (max-width: 900px) { .panels { grid-template-columns: 1fr; } }
         
         /* Chapters */
-        .chapter { background: #161b22; padding: 1rem; border-radius: 6px; margin: 0.5rem 0; border-left: 3px solid #58a6ff; cursor: pointer; transition: background 0.2s; }
-        .chapter:hover { background: #1f2428; }
-        .chapter.active { border-color: #238636; }
+        .chapter { background: var(--surface-color); padding: 1rem; border-radius: 6px; margin: 0.5rem 0; border-left: 3px solid var(--accent-color); cursor: pointer; transition: background 0.2s; }
+        .chapter:hover { background: var(--border-color); }
+        .chapter.active { border-color: var(--success-color); }
         .chapter-header { display: flex; justify-content: space-between; align-items: center; }
-        .chapter-type { color: #58a6ff; font-weight: bold; text-transform: uppercase; font-size: 0.75rem; }
-        .chapter-dates { color: #8b949e; font-size: 0.875rem; }
-        .chapter-label { color: #f0883e; font-size: 0.75rem; }
-        .chapter-stats { color: #8b949e; font-size: 0.875rem; margin-top: 0.5rem; }
+        .chapter-type { color: var(--accent-color); font-weight: bold; text-transform: uppercase; font-size: 0.75rem; }
+        .chapter-dates { color: var(--muted-color); font-size: 0.875rem; }
+        .chapter-label { color: var(--release-color); font-size: 0.75rem; }
+        .chapter-stats { color: var(--muted-color); font-size: 0.875rem; margin-top: 0.5rem; }
         
         /* Contributors */
-        .contributor { display: flex; justify-content: space-between; padding: 0.75rem 0; border-bottom: 1px solid #21262d; cursor: pointer; transition: background 0.2s; }
-        .contributor:hover { background: #161b22; margin: 0 -0.5rem; padding: 0.75rem 0.5rem; border-radius: 4px; }
+        .contributor { display: flex; justify-content: space-between; padding: 0.75rem 0; border-bottom: 1px solid var(--border-color); cursor: pointer; transition: background 0.2s; }
+        .contributor:hover { background: var(--surface-color); margin: 0 -0.5rem; padding: 0.75rem 0.5rem; border-radius: 4px; }
         .contributor:last-child { border-bottom: none; }
-        .contributor.active { background: #238636; margin: 0 -0.5rem; padding: 0.75rem 0.5rem; border-radius: 4px; }
+        .contributor.active { background: var(--success-color); margin: 0 -0.5rem; padding: 0.75rem 0.5rem; border-radius: 4px; }
         .contributor-name { font-weight: 500; }
-        .contributor-stats { color: #8b949e; font-size: 0.875rem; }
+        .contributor-stats { color: var(--muted-color); font-size: 0.875rem; }
         
         /* Footer */
-        footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #21262d; color: #8b949e; font-size: 0.875rem; text-align: center; }
+        footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--border-color); color: var(--muted-color); font-size: 0.875rem; text-align: center; }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>{{ name }}</h1>
-        <p style="color: #8b949e;">A visual story of this repository's evolution</p>
+        <p style="color: var(--muted-color);">A visual story of this repository's evolution</p>
         
         <div class="stats">
             <div class="stat">
@@ -114,7 +124,7 @@ pub const HTML_TEMPLATE: &str = r#"<!DOCTYPE html>
             <input type="text" id="search" placeholder="Search commits...">
             <button id="reset-btn">Reset View</button>
             <button id="export-svg">Export SVG</button>
-            <span style="color: #8b949e; font-size: 0.875rem;">Click contributors or chapters to filter. Drag on timeline to zoom.</span>
+            <span style="color: var(--muted-color); font-size: 0.875rem;">Click contributors or chapters to filter. Drag on timeline to zoom.</span>
         </div>
         <div id="timeline"></div>
         

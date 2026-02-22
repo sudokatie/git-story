@@ -60,8 +60,12 @@ pub enum Command {
         until: Option<String>,
 
         /// Custom title for output (defaults to repo name)
-        #[arg(short = 't', long)]
+        #[arg(long)]
         title: Option<String>,
+
+        /// Color theme
+        #[arg(short = 't', long, value_enum, default_value = "dark")]
+        theme: Theme,
     },
 
     /// Print a summary of the repository
@@ -133,6 +137,13 @@ impl OutputFormat {
             OutputFormat::Text => "txt",
         }
     }
+}
+
+#[derive(ValueEnum, Clone, Debug, Default)]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
 }
 
 #[cfg(test)]
@@ -244,9 +255,29 @@ mod tests {
 
     #[test]
     fn analyze_with_title() {
-        let args = Args::parse_from(["git-story", "analyze", "-t", "My Project"]);
+        let args = Args::parse_from(["git-story", "analyze", "--title", "My Project"]);
         if let Command::Analyze { title, .. } = args.command {
             assert_eq!(title, Some("My Project".to_string()));
+        } else {
+            panic!("Expected Analyze command");
+        }
+    }
+
+    #[test]
+    fn analyze_with_theme_short() {
+        let args = Args::parse_from(["git-story", "analyze", "-t", "light"]);
+        if let Command::Analyze { theme, .. } = args.command {
+            assert!(matches!(theme, Theme::Light));
+        } else {
+            panic!("Expected Analyze command");
+        }
+    }
+
+    #[test]
+    fn analyze_default_theme() {
+        let args = Args::parse_from(["git-story", "analyze"]);
+        if let Command::Analyze { theme, .. } = args.command {
+            assert!(matches!(theme, Theme::Dark));
         } else {
             panic!("Expected Analyze command");
         }

@@ -66,11 +66,13 @@ git-story analyze [PATH] [OPTIONS]
 Options:
   -o, --output <FILE>      Output file path
   -f, --format <FORMAT>    Output format: html, json, markdown, svg [default: html]
+  -t, --theme <THEME>      Color theme: dark, light [default: dark]
   -b, --branch <BRANCH>    Branch to analyze
-      --path-filter <PATH> Filter by path prefix (can be repeated)
-      --author <AUTHOR>    Filter by author name or email (can be repeated)
+  -p, --path <PATH>        Filter by path prefix (can be repeated)
+  -a, --author <AUTHOR>    Filter by author name or email (can be repeated)
       --since <DATE>       Only include commits after this date (YYYY-MM-DD)
       --until <DATE>       Only include commits before this date (YYYY-MM-DD)
+      --title <TITLE>      Custom title for output
 ```
 
 ### summary
